@@ -1,7 +1,7 @@
 import {travelAccess,hasPass,docksOpen} from '../game/access';
 import {Dialog} from './dialog';
 import type {NpcDefinition} from '../game/content';
-import {questDefinitions} from '../game/content';
+import {journalEntries,filterJournal,journalStatusLabels,journalNpcName,journalVenueName,type JournalFilter} from '../game/journal';
 import {venues,venueById,species,localJobs,worldItems} from '../game/world-data';
 import {storyHints,advanceStory,type StoryAction} from '../game/story';
 import {acceptJob,claimJob,deliverJob,canTravel,addJobProgress} from '../game/world';
@@ -40,12 +40,36 @@ export class HistoryUI {
   if(!hasPass(s)&&!docksOpen(s)){const helper=(['borks','zip','lyra','lyra','mira'] as const)[Math.min(s.story,4)];d.choice('Подойти к тому, кто поможет с пропуском',()=>this.h.approach(helper),false,'pass-help')}
   for(const v of venues){const access=travelAccess(s,v.id);const b=d.choice(`${s.venue===v.id?'● ':s.visited.includes(v.id)?'✓ ':''}${v.planet} · ${v.name}\n${access.allowed?v.description:'Проверить ограничение: '+access.message}`,()=>{this.h.go(v.id)},false,'travel-'+v.id);b.dataset.locked=String(!access.allowed)}this.back();
  }
- journal(){const d=this.h.dialog,s=this.h.state();d.show('Журнал путешественника','Текущая локация: '+venueById(s.venue).name);d.text(`Куда делся мой корабль? ${s.story===6?'✓ завершено':'Этап '+(s.story+1)+'/6'}\n${storyHints[s.story]}`);
-  for(const id of ['party','syrup'] as const)d.text(`${questDefinitions[id].name}: ${this.status(s.quests[id])}`);
-  for(const job of localJobs){const q=s.jobs[job.id];d.text(`${job.name}: ${this.status(q.status)} · ${Math.floor(q.progress)}/${job.target}\n${job.description}`)}
-  d.text('Инвентарь: '+(s.inventory.map(id=>id==='station-pass'?'Пропуск станции':id.startsWith('parcel:')?'Посылка: '+localJobs.find(q=>q.id===id.slice(7))?.name:worldItems.find(i=>i.id===id)?.name??'Памятная находка').join(', ')||'пусто'));d.text(`Знакомства: ${s.met.length}. Посещено мест: ${s.visited.length}/${venues.length}. Лучший ритм: ${s.rhythm.best}/800.`);this.back();
+ journal(filter?:JournalFilter){
+  const d=this.h.dialog,s=this.h.state(),entries=journalEntries(s);
+  const active=filterJournal(entries,'active'),available=filterJournal(entries,'available'),done=filterJournal(entries,'done');
+  const current=filter??(active.length?'active':available.length?'available':'done');
+  d.show('Бортовой журнал',`Текущая локация: ${venueById(s.venue).name} · выполнено ${done.length}/${entries.length}`);d.panel('journal');
+  const tabs=document.createElement('nav');tabs.className='journal-tabs';tabs.setAttribute('aria-label','Фильтр заданий');d.element(tabs);
+  for(const [id,label,count] of [['active','Активные',active.length],['available','Новые',available.filter(e=>e.status==='available').length],['done','Готовые',done.length]] as const){
+   const tab=d.choice(`${label} ${count}`,()=>this.journal(id),false,'journal-filter-'+id);tab.setAttribute('aria-pressed',String(current===id));tabs.append(tab);
+  }
+  const visible=filterJournal(entries,current);
+  if(!visible.length)d.text(current==='active'?'Нет активных заданий. Загляни во вкладку «Новые».':'Здесь пока нет заданий.');
+  for(const entry of visible){
+   const card=document.createElement('article');card.className='journal-card';card.dataset.questId=entry.id;card.dataset.status=entry.status;
+   const header=document.createElement('div');header.className='journal-card-header';const title=document.createElement('h3');title.textContent=entry.title;
+   const badge=document.createElement('span');badge.className='journal-badge';badge.textContent=journalStatusLabels[entry.status];header.append(title,badge);card.append(header);
+   const meta=document.createElement('p');meta.className='journal-meta';meta.textContent=`${journalVenueName(entry.venue)} · ${entry.status==='done'?'Получено':'Награда'} ${entry.reward} ◈`;card.append(meta);
+   const objective=document.createElement('p');objective.textContent=entry.objective;card.append(objective);
+   if(entry.progress&&['active','ready'].includes(entry.status)){
+    const progress=document.createElement('progress');progress.max=entry.progress.max;progress.value=entry.progress.value;progress.setAttribute('aria-label',entry.title+': '+entry.progress.label);card.append(progress);
+    const label=document.createElement('small');label.className='journal-progress';label.textContent=entry.progress.label;card.append(label);
+   }
+   d.element(card);
+   if(entry.status==='done'||entry.status==='locked')continue;
+   if(entry.venue!==s.venue){const access=travelAccess(s,entry.venue);const button=d.choice('Перейти в «'+journalVenueName(entry.venue)+'»',()=>this.h.go(entry.venue),!access.allowed,'journal-travel-'+entry.id);card.append(button);if(!access.allowed){const reason=document.createElement('p');reason.textContent=access.message;card.append(reason)}}
+   else if(entry.npc){const button=d.choice('Подойти: '+journalNpcName(entry.npc),()=>this.h.approach(entry.npc!),false,'journal-approach-'+entry.id);card.append(button)}
+   else if(entry.map){const button=d.choice('Открыть карту и предъявить пропуск',()=>this.map(),false,'journal-map-'+entry.id);card.append(button)}
+  }
+  const summary=document.createElement('section');summary.className='journal-inventory';const h=document.createElement('h3');h.textContent='Инвентарь и путешествия';summary.append(h);d.element(summary);
+  d.text('Инвентарь: '+(s.inventory.map(id=>id==='station-pass'?'Пропуск станции':id.startsWith('parcel:')?'Посылка: '+(localJobs.find(q=>q.id===id.slice(7))?.name??'неизвестная'):worldItems.find(i=>i.id===id)?.name??'Памятная находка').join(', ')||'пусто'));d.text(`Знакомства: ${s.met.length}. Посещено мест: ${s.visited.length}/${venues.length}. Лучший ритм: ${s.rhythm.best}/800.`);this.back();
  }
- private status(value:string){return ({new:'не взято',active:'в процессе',ready:'вернись за наградой',done:'✓ выполнено'} as Record<string,string>)[value]}
  appearance(){new HeroEditor(this.h).show()}
  settings(){const d=this.h.dialog,s=this.h.state();d.show('Настройки','Качество меняет разрешение 3D. Музыка включается отдельной кнопкой после нажатия.');
   for(const [id,title] of [['auto','Автоматически'],['low','Экономное'],['balanced','Среднее'],['high','Высокое']] as [Quality,string][])d.choice(`${s.settings.quality===id?'✓ ':''}${title}`,()=>{s.settings.quality=id;this.h.quality();this.h.changed('Настройка графики сохранена.');this.settings()},false,'quality-'+id);
