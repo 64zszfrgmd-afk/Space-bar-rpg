@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type {Activity} from '../game/ambience';
 export function createBorks(){
   const group=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color:'#91dcba',roughness:.65}),dark=new THREE.MeshStandardMaterial({color:'#30233e'}),gold=new THREE.MeshStandardMaterial({color:'#ffbb66'}),white=new THREE.MeshStandardMaterial({color:'#fff5dc'});
   const sphere=(r:number,m:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=group)=>{const mesh=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),m);mesh.position.set(x,y,z);parent.add(mesh);return mesh};
@@ -13,5 +14,5 @@ export function createBorks(){
   // A tray and a shaker, held by two of the six independently animated arms.
   const tray=new THREE.Mesh(new THREE.CylinderGeometry(.24,.24,.035,16),gold);tray.position.set(-.6,.03,.04);arms[0].add(tray);
   const shaker=new THREE.Mesh(new THREE.CylinderGeometry(.07,.11,.26,12),white);shaker.position.set(.61,.12,.04);arms[3].add(shaker);
-  return {mesh:group,arms,animate:(time:number,talking:boolean)=>{group.position.y=Math.sin(time*1.6)*.025;arms.forEach((arm,i)=>{const side=i<3?-1:1,row=i%3;arm.rotation.z=side*(.55+row*.22)+Math.sin(time*(talking?5:2)+i)*.13;arm.rotation.x=Math.sin(time*2+i)*.2})}};
+  return {mesh:group,arms,animate:(time:number,talking:boolean,activity:Activity='serving')=>{group.position.y=0;arms.forEach((arm,i)=>{const side=i<3?-1:1,row=i%3;const mixing=activity==='mixing'&&i===3,cleaning=activity==='cleaning'&&i===1,serving=activity==='serving'&&i===0;const rate=talking?3:mixing?6:cleaning?2.8:1.4;const amplitude=talking?.22:mixing?.36:cleaning?.30:serving?.16:.08;arm.rotation.z=side*(.55+row*.22)+Math.sin(time*rate+i)*amplitude;arm.rotation.x=(serving?-.25:cleaning?-.4:0)+Math.sin(time*rate+i)*amplitude})}};
 }
