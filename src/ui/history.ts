@@ -6,6 +6,7 @@ import {venues,venueById,species,localJobs,worldItems} from '../game/world-data'
 import {storyHints,advanceStory,type StoryAction} from '../game/story';
 import {acceptJob,claimJob,deliverJob,canTravel,addJobProgress} from '../game/world';
 import {socialOffer} from '../game/profile';
+import {signalTitle,signalState,signalOpening,signalClues,beginSignal,findSignalClue,signalReveal,decideSignal,signalEnding,type SignalChoice} from '../game/signal';
 import {meet} from '../game/social';
 import type {GameState,VenueId,Quality} from '../game/types';
 import type {HeroProfile} from '../world/hero';
@@ -23,6 +24,15 @@ export class HistoryUI {
   if(n.id==='lyra'&&s.story===2)story('Лира? Зип отправил меня к тебе.','lyra','Лира: «Корабль на месте. Исчезла лишь твоя уверенность. Хочешь расшифровать подсказку?»');
   if(n.id==='lyra'&&s.story===3)story('Что означает сделка и где пропуск?','clue','Лира: «Там, где отдыхала твоя спина, отдыхает и пропуск. Или спроси Миру-7: она умеет восстанавливать цифровые копии».');
   if(n.id==='mira'&&s.story===4)d.choice('Восстановить цифровой пропуск',()=>{d.show('Мира-7 · проверка личности','Что не становится меньше, если поделиться с другом?');d.choice('Радость',()=>{advanceStory(s,'digital');this.h.changed('Мира-7: «Ответ принят. Пропуск восстановлен. Идите к выходу за DJ-пультом».');this.h.talk(n)},false,'digital-answer');d.choice('Мой неоплаченный счёт',()=>{this.h.changed('Мира-7: «Хорошая попытка. Попробуем более дружелюбный ответ».');this.h.talk(n)});d.choice('Вернуться к разговору',()=>this.h.talk(n))},false,'digital-pass');
+  const signal=signalState(s);
+  if(n.id==='borks'&&signal.status==='available')d.choice('Странный чек · '+signalTitle,()=>{d.show(signalTitle,signalOpening);d.choice('Узнать, что происходит',()=>{if(beginSignal(s,n.id))this.h.changed('Глава II началась. Три следа добавлены в журнал.');this.h.talk(n)},false,'signal-start');d.choice('Позже',()=>this.h.talk(n))},false,'signal-open');
+  if(signal.status==='active'){const clue=signalClues.find(c=>c.npc===n.id&&!signal.clues.some(found=>found.id===c.id));
+   if(clue)d.choice('След сигнала · '+clue.topic,()=>{d.show(clue.topic,clue.line);d.choice('Запомнить след',()=>{if(findSignalClue(s,clue.id,n.id))this.h.changed('След сигнала записан в журнал.');this.h.talk(n)},false,'signal-clue-'+clue.id);d.choice('Вернуться',()=>this.h.talk(n))},false,'signal-inspect-'+clue.id);
+  }
+  if(n.id==='il'&&signal.status==='ready')d.choice('Сопоставить три следа',()=>{d.show(signalTitle,signalReveal);
+   for(const [choice,label] of [['broadcast','Предупредить все бары'],['private','Передать координаты только Борксу']] as [SignalChoice,string][])d.choice(label,()=>{if(decideSignal(s,n.id,choice)){this.h.changed('Глава II завершена · +60 ◈, репутация +3');d.show('Сигнал отправлен',signalEnding[choice]);d.text('Решение сохранено. Продолжение расследования — следующая глава.');d.choice('До встречи',this.h.close,false,'signal-finish')}else this.h.talk(n)},false,'signal-choice-'+choice);
+   d.choice('Подумать ещё',()=>this.h.talk(n));
+  },false,'signal-reveal');
   for(const job of localJobs){const q=s.jobs[job.id];
    if(job.owner===n.id){
     if(q.status==='new')d.choice(`Задание «${job.name}» · ${job.reward} ◈`,()=>{d.show(job.name,job.description);d.choice('Берусь!',()=>{if(acceptJob(s,job.id))this.h.changed('Задание принято: '+job.name);this.h.talk(n)},s.story!==6,'job-accept-'+job.id);d.choice('Пока не готов',()=>this.h.talk(n))},false,'job-'+job.id);
