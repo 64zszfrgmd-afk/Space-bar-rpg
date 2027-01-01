@@ -22,7 +22,7 @@ try{for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  const initial=await snap(),cdp=name==='chromium'?await page.context().newCDPSession(page):null;
  // Chromium uses actual multi-touch protocol events. WebKit does not expose
  // multi-touch through Playwright; use synthetic DOM pointer sequences with
- // a capture shim, then test its native wheel path separately.
+ // a capture shim. Mobile WebKit has no mouse wheel so use pinch in all camera modes.
  const pair=async(type,points)=>{if(cdp){await cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([id,x,y])=>({id,x,y}))})}else{await page.evaluate(({type,points})=>{const canvas=document.querySelector('#scene canvas');if(type==='touchStart'){const captured=new Set();canvas.setPointerCapture=id=>captured.add(id);canvas.hasPointerCapture=id=>captured.has(id);canvas.releasePointerCapture=id=>captured.delete(id)}for(const [id,x,y] of points)canvas.dispatchEvent(new PointerEvent(type==='touchStart'?'pointerdown':type==='touchMove'?'pointermove':'pointerup',{pointerId:id,pointerType:'touch',clientX:x,clientY:y,button:0,bubbles:true,cancelable:true}));if(type==='touchEnd'){delete canvas.setPointerCapture;delete canvas.hasPointerCapture;delete canvas.releasePointerCapture}}, {type,points})}};
  const near=[[1,135,375],[2,255,375]],far=[[1,75,375],[2,315,375]];
  assert.ok(await page.evaluate(points=>points.every(([,x,y])=>document.elementFromPoint(x,y)?.matches('#scene canvas')),near));
@@ -36,16 +36,20 @@ try{for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  const after=await snap();assert.equal(after.selectedNpc,initial.selectedNpc);assert.equal(after.paused,false);assert.equal(after.navigation,null);assert.deepEqual(after.player,initial.player);
  assert.ok(await page.evaluate(()=>!window.visualViewport||Math.abs(window.visualViewport.scale-1)<.01),'page remains unzoomed');
  if(cdp)await cdp.detach();
- // First-person and third-person wheel zoom plus cancellation after a modal.
+ // First-person and third-person zoom. Chromium also exercises native
+ // wheel events; WebKit mobile uses the same two-pointer input path.
+ const zoomIn=async()=>{if(name==='chromium'){await page.mouse.move(195,375);await page.mouse.wheel(0,-300)}else{await pair('touchStart',near);await pair('touchMove',far);await pair('touchEnd',far)}};
+ const zoomOut=async()=>{if(name==='chromium'){await page.mouse.wheel(0,300)}else{await pair('touchStart',far);await pair('touchMove',near);await pair('touchEnd',near)}};
+
  await page.locator('#camera').tap();assert.equal((await snap()).firstPerson,true);
- await page.mouse.move(195,375);await page.mouse.wheel(0,-300);
+ await zoomIn();
  await page.waitForFunction(()=>window.spaceBar.getSnapshot().camera.zoom>1.4,undefined,{timeout:10000});
  const fp=await snap();assert.ok(fp.camera.fov<53);assert.equal(fp.firstPerson,true);
- await page.mouse.wheel(0,300);await page.waitForFunction(()=>Math.abs(window.spaceBar.getSnapshot().camera.zoom-1)<.06,undefined,{timeout:10000});
+ await zoomOut();await page.waitForFunction(()=>Math.abs(window.spaceBar.getSnapshot().camera.zoom-1)<.06,undefined,{timeout:10000});
  await page.locator('#camera').tap();assert.equal((await snap()).firstPerson,false);
- await page.mouse.wheel(0,-300);await page.waitForFunction(()=>window.spaceBar.getSnapshot().camera.zoom>1.4,undefined,{timeout:10000});
+ await zoomIn();await page.waitForFunction(()=>window.spaceBar.getSnapshot().camera.zoom>1.4,undefined,{timeout:10000});
  assert.ok((await snap()).camera.fov<60);
- await page.mouse.wheel(0,300);await page.waitForFunction(()=>Math.abs(window.spaceBar.getSnapshot().camera.zoom-1)<.06,undefined,{timeout:10000});
+ await zoomOut();await page.waitForFunction(()=>Math.abs(window.spaceBar.getSnapshot().camera.zoom-1)<.06,undefined,{timeout:10000});
  await page.locator('#menu').tap();await tap('room-overview');
 
  for(const [id,theme] of rooms){
@@ -60,7 +64,7 @@ try{for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  await page.setViewportSize({width:320,height:568});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`test-results/immersive/${name}-compact.png`});
  await page.reload();await page.locator('#startup[hidden]').waitFor({state:'attached',timeout:30000});assert.equal((await snap()).state.credits,543);assert.equal((await snap()).state.hero.species,'crystal');
  for(const k of sentinels)assert.equal(await page.evaluate(k=>localStorage.getItem(k),k),'UNCHANGED');assert.deepEqual(errors,[]);
- await writeFile(`test-results/immersive/${name}-report.json`,JSON.stringify({report,physicalIPhoneTested:false,multitouch:name==='chromium'?'native CDP':'synthetic PointerEvent capture shim'},null,2));
+ await writeFile(`test-results/immersive/${name}-report.json`,JSON.stringify({report,physicalIPhoneTested:false,multitouch:name==='chromium'?'native CDP':'synthetic PointerEvent capture shim',wheel:name==='chromium'?'native':'not supported in mobile WebKit'},null,2));
  console.log('PASS '+name+': pinch in/out, camera modes, nine distinct rooms, graphics budgets, quality and isolated saves');
  }finally{await b.close()}
 }}finally{await host.close()}
