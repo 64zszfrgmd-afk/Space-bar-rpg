@@ -1,34 +1,22 @@
 import * as THREE from 'three';
 import type {Seat} from '../game/types';
 import {worldItems,type Venue} from '../game/world-data';
+import {createPanorama} from './cinematic';
 export interface Room {group:THREE.Group;seats:Seat[];obstacles:{x:number;z:number;w:number;d:number}[];tiles:THREE.Mesh[]}
 export function buildVenue(venue:Venue):Room{
  const group=new THREE.Group(),seats:Seat[]=[],obstacles:Room['obstacles']=[],tiles:THREE.Mesh[]=[],palette=new Map<string,THREE.MeshStandardMaterial>();
- const mat=(color:string,glow=false)=>{const id=color+glow;if(!palette.has(id))palette.set(id,new THREE.MeshStandardMaterial({color,roughness:.7,...(glow?{emissive:color,emissiveIntensity:.5}:{})}));return palette.get(id)!};
+ const mat=(color:string,glow=false)=>{const id=color+glow;if(!palette.has(id))palette.set(id,new THREE.MeshStandardMaterial({color,roughness:glow?.42:.59,metalness:glow?.2:.24,...(glow?{emissive:color,emissiveIntensity:.28}:{})}));return palette.get(id)!};
  const m=mat(venue.wall),accent=mat(venue.accent,true),gold=mat('#e9b57c'),dark=mat('#28263f');
  const add=(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);group.add(mesh);return mesh};
  const box=(w:number,h:number,d:number,material:THREE.Material,x:number,y:number,z:number)=>add(new THREE.BoxGeometry(w,h,d),material,x,y,z);
  const ball=(r:number,material:THREE.Material,x:number,y:number,z:number)=>add(new THREE.SphereGeometry(r,12,10),material,x,y,z);
  const cyl=(r:number,h:number,material:THREE.Material,x:number,y:number,z:number)=>add(new THREE.CylinderGeometry(r,r,h,16),material,x,y,z);
  box(22,.35,19,mat(venue.theme==='ember'?'#653744':venue.theme==='ocean'?'#17485c':'#393451'),0,-.2,0);box(22,6,.3,m,0,3,-9.5);box(.3,6,19,m,-11,3,0);box(.3,6,19,m,11,3,0);
- for(let i=-10;i<=10;i+=2){box(.025,.01,19,accent,i,.005,0);box(22,.01,.025,accent,0,.006,i)}
+ for(let i=-10;i<=10;i+=2){box(.018,.01,19,mat('#4c5260'),i,.005,0);box(22,.01,.018,mat('#4c5260'),0,.006,i)}
  box(20,.08,.08,accent,0,5.2,-9.2);box(.08,.08,18,accent,-10.7,.12,0);box(.08,.08,18,accent,10.7,.12,0);
  // A large viewport, with geometry particular to each planet.
  box(10,3.8,.08,mat('#08152c'),3.6,3.3,-9.25);for(const y of [1.35,5.25])box(10.2,.1,.12,gold,3.6,y,-9.1);
- if(venue.theme==='ember'){
-  const sun=ball(1.35,mat('#f9b26c',true),5,3.6,-9.06);sun.scale.z=.1;
-  for(let i=0;i<7;i++){const dune=ball(1.3,mat(i%2?'#bd786a':'#d99a72'),-.7+i*1.5,1.65,-9.02);dune.scale.set(1,.45,.09)}
- }else if(venue.theme==='ocean'){
-  for(let i=0;i<14;i++){const coral=add(new THREE.ConeGeometry(.18,.6+(i%3)*.4,6),mat(i%2?'#77ddd1':'#af90fa',true),-.5+i*.65,1.65,-9.03);coral.rotation.z=Math.sin(i)*.2;ball(.045,accent,-.2+i*.61,2+(i%5)*.5,-9)}
-  const jelly=ball(.7,mat('#7bbacb',true),5,3.6,-9.05);jelly.scale.set(1,.6,.12);for(let i=0;i<4;i++)cyl(.025,.8,accent,4.7+i*.2,2.9,-9.02);
- }else if(venue.theme==='cloud'){
-  for(let i=0;i<12;i++){const cloud=ball(.75,mat(i%2?'#e3d2eb':'#bdb7eb'),-.5+(i%6)*1.6,2+Math.floor(i/6)*1.7,-9.04);cloud.scale.set(1,.45,.08)}
-  for(let i=0;i<4;i++){const island=add(new THREE.OctahedronGeometry(.5),mat('#90cbb6'),i*2,2.7+(i%2)*1.6,-9);island.scale.set(1,.6,.1)}
- }else{
-  const geo=new THREE.SphereGeometry(.025,6,4),stars=new THREE.InstancedMesh(geo,accent,64),dummy=new THREE.Object3D();
-  for(let i=0;i<64;i++){dummy.position.set(-.6+((i*37)%97)/10,1.6+((i*19)%35)/10,-9.05);dummy.updateMatrix();stars.setMatrixAt(i,dummy.matrix)}group.add(stars);
-  ball(.7,mat('#a998d9'),5,3.5,-9.02);
- }
+ group.add(createPanorama(venue,3.6,10));
  // Distinct architecture above walking height keeps the routes open.
  if(venue.theme==='ember'){
   for(const z of [-5,1,6]){const rib=add(new THREE.TorusGeometry(3.4,.12,6,24,Math.PI),gold,-10.55,2.2,z);rib.rotation.y=Math.PI/2}

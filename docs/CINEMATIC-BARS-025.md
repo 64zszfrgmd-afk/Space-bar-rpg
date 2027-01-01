@@ -1,0 +1,7 @@
+# 0.25 — Cinematic bars
+Art direction: atmospheric science-fiction bars with four coherent environments rather than one neon plastic palette. Original procedural panoramas are painted once per venue (1024 × 400 CanvasTexture): ringed planet and star field, desert sun and dunes, ocean rays/fish/coral, floating islands and mist. They replace the original primitive window ornaments without moving the windows or navigation.
+- Three global light sources plus one practical light; theme-specific fog, colour temperature, fill and rim; soft local light pools and contact occlusion decals on existing furniture. No costly full-screen bloom or shadow-map passes.
+- Refined material roughness, metalness, floor grain, restrained grid and dark cockpit UI; geometry and animations of all five playable species remain intact.
+- Batched architectural details (three instanced sets per room). Textures are created inside each room group, disposed on world changes, and require no external assets. Navigation, NPCs, seating, story and save model remain the same.
+- Quality presets and mobile touch behavior preserved. Browser tests record real screenshots, visible panorama, frame draw calls/triangle upper bounds, all nine rooms, settings, compact viewport, prior story marker and isolated saves. Physical iPhone performance must still be tested.
+- Separate /test/cinematic-bars/ preview copies preceding test progress once, never overwrites or alters it. Publish a graphics report from actual Chromium/WebKit screenshots only after successful CI.

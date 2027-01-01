@@ -76,3 +76,12 @@ button{min-height:44px}
 .modal .journal-card button{min-height:44px;padding:8px 10px;font-size:13px;border-color:#8ee8de66;background:#302e4d;text-align:center;overflow-wrap:anywhere}
 .journal-inventory{margin-top:16px;border-top:1px solid #ffffff26;padding-top:14px}
 .modal-body[data-panel=journal]>h2{font-size:23px;margin:3px 0 6px}.modal-body[data-panel=journal]>p[data-panel-intro]{margin:4px 0 10px;font-size:12px}
+
+/* 0.25: restrained cockpit UI keeps more of the lighting/room visible. */
+#scene::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 46%,transparent 46%,#05080e38 100%)}
+.hud .stat,.hud .quest{background:linear-gradient(145deg,#121c30dc,#10182bc2);border-color:#c4d7f326;box-shadow:0 2px 14px #05081333}
+.actions button{background:#151e31e0;border-color:#b6cdec2b}
+.hud .brand{text-shadow:0 2px 12px #070914,0 1px 2px #050814}
+.modal{background:linear-gradient(150deg,#222b3b,#171c2c 72%);border-color:#d3e4f326}
+.modal button{background:#30394c;color:#fff6eb;border-color:#c5d6ea28}.modal button:hover{background:#3b4b61}
+.modal .primary{background:#e8b668;color:#21172c}

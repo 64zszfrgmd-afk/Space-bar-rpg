@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type {SpeciesId} from '../game/types';
 export function alien(species:SpeciesId,color:string,accessory:'none'|'halo'|'hat'='none'):THREE.Group{
- const g=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color,roughness:.6}),dark=new THREE.MeshStandardMaterial({color:'#27243c'}),light=new THREE.MeshStandardMaterial({color:'#fff2d7'}),glow=new THREE.MeshStandardMaterial({color:'#aafbf4',emissive:'#54b3bc',emissiveIntensity:.4});
+ const g=new THREE.Group(),skin=new THREE.MeshStandardMaterial({color,roughness:species==='crystal'?.24:.48,metalness:species==='crystal'?.44:.06}),dark=new THREE.MeshStandardMaterial({color:'#272b3c',roughness:.42,metalness:.24}),light=new THREE.MeshStandardMaterial({color:'#fff2d7'}),glow=new THREE.MeshStandardMaterial({color:'#aafbf4',emissive:'#54b3bc',emissiveIntensity:.4});
  const add=(geometry:THREE.BufferGeometry,material:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=g)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);parent.add(mesh);return mesh};
  const ball=(r:number,m:THREE.Material,x:number,y:number,z:number)=>add(new THREE.SphereGeometry(r,12,8),m,x,y,z);
  const eye=(x:number,y:number,z:number,r=.08)=>{ball(r,light,x,y,z);ball(r*.48,dark,x,y,z+r*.78)};
