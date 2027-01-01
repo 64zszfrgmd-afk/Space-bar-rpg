@@ -22,11 +22,11 @@ export function decorateRoom(room:THREE.Group,venue:Venue) {
  // A fine, original procedural surface grain makes the floor feel textured rather than flat plastic.
  const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d')!;
  const pixels=ctx.createImageData(128,128);let seed=54;
- for(let i=0;i<pixels.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const grey=155+(seed>>>26);pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=grey;pixels.data[i+3]=255}
+ for(let i=0;i<pixels.data.length;i+=4){seed=(Math.imul(seed,1664525)+1013904223)>>>0;const grey=182+(seed>>>26);pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=grey;pixels.data[i+3]=255}
  ctx.putImageData(pixels,0,0);
- ctx.strokeStyle='#7b7b7b';ctx.lineWidth=1;ctx.strokeRect(1,1,126,126);
+ ctx.strokeStyle='#666b72';ctx.lineWidth=1;ctx.strokeRect(1,1,126,126);
  const tex=new THREE.CanvasTexture(canvas);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(11,9.5);tex.colorSpace=THREE.SRGBColorSpace;
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(21.95,18.95),new THREE.MeshStandardMaterial({color:venue.theme==='ocean'?'#2f535e':venue.theme==='ember'?'#5b4340':'#414553',map:tex,roughness:.88,metalness:.12}));
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(21.95,18.95),new THREE.MeshStandardMaterial({color:venue.theme==='ocean'?'#2f535e':venue.theme==='ember'?'#5b4340':'#414553',map:tex,roughness:.61,metalness:.23}));
  floor.rotation.x=-Math.PI/2;floor.position.y=-.004;floor.name='textured-floor';detail.add(floor);
  // Ribbed bulkheads, recessed panels, vents and service lights on existing wall faces.
  for(const side of [-1,1]){

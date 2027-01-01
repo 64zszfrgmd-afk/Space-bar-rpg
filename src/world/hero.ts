@@ -24,10 +24,10 @@ export function createHeroModel(profile:HeroProfile):THREE.Group{
  if(!SPECIES_IDS.includes(profile.species))throw Error('Неизвестный вид героя: '+profile.species);
  const model=new THREE.Group();model.name='hero-model';model.userData.heroSpecies=profile.species;
  model.userData.eyeHeight=({human:1.7,crystal:1.75,mycelian:1.5,orbion:1.6,ribbon:2.15} satisfies Record<SpeciesId,number>)[profile.species];
- const skin=new THREE.MeshStandardMaterial({color:profile.color,roughness:.6,flatShading:profile.species==='crystal',side:profile.species==='ribbon'?THREE.DoubleSide:THREE.FrontSide});
- const dark=new THREE.MeshStandardMaterial({color:'#25243e',roughness:.65});
+ const skin=new THREE.MeshStandardMaterial({color:profile.color,roughness:profile.species==='crystal'?.23:profile.species==='orbion'?.36:.48,metalness:profile.species==='crystal'?.46:.1,flatShading:profile.species==='crystal',side:profile.species==='ribbon'?THREE.DoubleSide:THREE.FrontSide});
+ const dark=new THREE.MeshStandardMaterial({color:'#252b38',roughness:.35,metalness:.42});
  const white=new THREE.MeshStandardMaterial({color:'#e9ecfa',roughness:.55});
- const suit=new THREE.MeshStandardMaterial({color:'#368c9e',roughness:.8});
+ const suit=new THREE.MeshStandardMaterial({color:'#368c9e',roughness:.53,metalness:.22});
  const glow=new THREE.MeshStandardMaterial({color:'#8af6e0',emissive:'#39a7ae',emissiveIntensity:.45,side:THREE.DoubleSide});
  const mesh=(geo:THREE.BufferGeometry,mat:THREE.Material,x:number,y:number,z:number,parent:THREE.Object3D=model)=>{
   const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m;
