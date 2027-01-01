@@ -1,6 +1,7 @@
 import {npcDefinitions,questDefinitions} from './content';
 import {progressQuest} from './quests';
 import {storyHints} from './story';
+import {signalTitle,signalState,signalObjective} from './signal';
 import {localJobs,venueById,worldItems} from './world-data';
 import type {GameState,NpcId,VenueId} from './types';
 
@@ -40,7 +41,9 @@ export function journalEntries(s:GameState):JournalEntry[]{
   const objective=locked?'Откроется после завершения истории с пропуском.':saved.status==='ready'?`Вернись к ${journalNpcName(q.owner)} за наградой.`:saved.status==='done'?'Задание завершено, награда получена.':saved.status==='new'?q.description:recipient?`Передай посылку: ${journalNpcName(recipient)}. Затем вернись за наградой в «${venueById(q.venue).name}».`:q.description+(remaining.length?' Осталось: '+remaining.join(', ')+'.':'');
   return {id:q.id,title:q.name,status:locked?'locked':status(saved.status),venue,objective,reward:q.reward,npc,progress:{value:Math.min(q.target,Math.max(0,Math.floor(saved.progress))),max:q.target,label:`${Math.floor(saved.progress)}/${q.target}${units}`}};
  });
- return [story,party,syrup,...jobs];
+ const q=signalState(s),objective=signalObjective(s);
+ const signal:JournalEntry={id:'signal',title:signalTitle,status:q.status,venue:objective.venue,npc:objective.npc,objective:objective.text,reward:60,progress:{value:q.clues.length,max:3,label:'Следы сигнала: '+q.clues.length+'/3'}};
+ return [story,signal,party,syrup,...jobs];
 }
 export function filterJournal(entries:JournalEntry[],filter:JournalFilter):JournalEntry[]{
  const allowed:Record<JournalFilter,JournalStatus[]>={active:['ready','active'],available:['available','locked'],done:['done']};

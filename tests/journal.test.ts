@@ -6,9 +6,9 @@ import {acceptQuest,checkQuests} from '../src/game/quests';
 import {meet} from '../src/game/social';
 
 describe('read-only quest journal',()=>{
- it('shows the story, one available party and eight locked tasks on a fresh save',()=>{
+ it('shows the story, one available party and nine locked tasks on a fresh save',()=>{
   const s=freshState(),before=structuredClone(s),entries=journalEntries(s);
-  expect(entries).toHaveLength(10);expect(filterJournal(entries,'active').map(q=>q.id)).toEqual(['story']);
+  expect(entries).toHaveLength(11);expect(filterJournal(entries,'active').map(q=>q.id)).toEqual(['story']);
   expect(entries[0]).toMatchObject({npc:'borks',venue:'nebula',progress:{value:0,max:6}});
   expect(filterJournal(entries,'available').filter(e=>e.status==='available').map(e=>e.id)).toEqual(['party']);
   expect(filterJournal(entries,'done')).toHaveLength(0);expect(s).toEqual(before);
