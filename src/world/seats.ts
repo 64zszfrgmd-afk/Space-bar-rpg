@@ -13,7 +13,8 @@ export function createSeating(scene:THREE.Object3D,obstacles:{x:number;z:number;
 export function posePlayer(player:THREE.Group,seated:Seat|null,time:number,moving:boolean,dancing:boolean,style=0){
   dancing=dancing&&!seated&&!moving;
   player.scale.y=seated?.78:1;
-  player.position.y=seated?seated.height-.625*.78:dancing?Math.abs(Math.sin(time*7))*.17:moving?Math.sin(time*12)*.035:0;
+  const hip=player.children[0]?.userData.hipHeight??.625;
+  player.position.y=seated?seated.height-hip*.78:dancing?Math.abs(Math.sin(time*7))*.17:moving?Math.sin(time*12)*.035:0;
   player.rotation.z=dancing?Math.sin(time*7)*.15:0;
   for(const [i,name] of ['leg-left','leg-right'].entries()){
     const leg=player.getObjectByName(name)!,rest=leg.userData.heroRest as number[]|undefined;
@@ -30,6 +31,17 @@ export function posePlayer(player:THREE.Group,seated:Seat|null,time:number,movin
   if(dancing&&style===2){player.position.y=.02;player.rotation.z=Math.sin(time*5)*.1;for(const [i,name] of ['arm-left','arm-right'].entries())player.getObjectByName(name)!.rotation.x=-1.2+Math.sin(time*5+i)*.4}
   if(seated)player.rotation.y=seated.yaw+Math.PI;
   player.traverse(node=>{
+    if(typeof node.userData.knee==='number'){
+      const phase=node.userData.knee<0?0:Math.PI;
+      node.rotation.x=seated?Math.PI/2:moving?Math.max(0,Math.sin(time*12+phase+.55))*.62:dancing?Math.max(0,Math.sin(time*(style===1?8:7)+phase))*.36:.025;
+    }
+    if(typeof node.userData.elbow==='number'){
+      const phase=node.userData.elbow<0?0:Math.PI;
+      node.rotation.x=seated?-.65:moving?-.22-.16*Math.max(0,Math.sin(time*12+phase)):dancing?-.45-.24*Math.sin(time*6+phase):-.16;
+    }
+    if(node.userData.headMotion){node.rotation.y=seated?.05:Math.sin(time*(moving?3:1.15))*.055;node.rotation.x=moving?.025:Math.sin(time*1.9)*.022}
+    if(node.name==='hero-torso'){node.scale.set(1,1+Math.sin(time*2.25)*.008,1+Math.sin(time*2.25)*.017)}
+    if(node.userData.blink){const blink=Math.abs((time+1.2)%4.7-2.35);node.scale.y=.12+.88*Math.min(1,blink/.075)}
     if(typeof node.userData.tentacle==='number'){
       const phase=node.userData.tentacle;
       node.rotation.x=seated?-.9:dancing&&style===1?Math.sin(time*8+phase*Math.PI)*.45:dancing&&style===2?-.55+Math.sin(time*5-phase*.9)*.65:Math.sin(time*(dancing?7:3)+phase)*.2;

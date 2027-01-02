@@ -59,8 +59,30 @@ describe('actual playable hero geometry',()=>{
    const player=new THREE.Group();replaceHero(state,player);expect(heroGeometry(player.children[0]).species).toBe(species);disposeGroup(player);
   }
  });
- it('leaves the three working species byte-identical to 0.21.2',()=>{
-  for(const [species,signature] of [['human','da8a36ba'],['crystal','f64e2844'],['mycelian','be574f52']] as const){const model=createHeroModel({...freshState().hero,species});expect(heroGeometry(model).signature).toBe(signature);disposeGroup(model)}
+ it('replaces the old three silhouettes with the new deterministic geometry',()=>{
+  const expected=[['human','da8a36ba','0267ad61'],['crystal','f64e2844','c3f5a8fc'],['mycelian','be574f52','0a4fd626']] as const;
+  for(const [species,old,updated] of expected){const model=createHeroModel({...freshState().hero,species}),g=heroGeometry(model);expect(g.signature).not.toBe(old);expect(g.signature).toBe(updated);expect(g.vertices).toBeGreaterThan(10000);disposeGroup(model)}
+ });
+ it('uses physically jointed knees and elbows, plus deterministic head motion and blinks',()=>{
+  for(const species of ['human','crystal','mycelian'] as const){
+   const model=createHeroModel({...freshState().hero,species}),player=new THREE.Group();player.add(model);
+   const knee=model.getObjectByName('knee-left')!,elbow=model.getObjectByName('elbow-left')!,head=model.getObjectByName('hero-head')!,eye=head.getObjectByName('eye')!;
+   expect(knee.parent?.name).toBe('leg-left');expect(elbow.parent?.name).toBe('arm-left');
+   posePlayer(player,null,.13,true,false);const walking=[knee.rotation.x,elbow.rotation.x];posePlayer(player,null,.35,true,false);expect([knee.rotation.x,elbow.rotation.x]).not.toEqual(walking);
+   posePlayer(player,null,1.15,false,false);expect(eye.scale.y).toBeLessThan(.25);posePlayer(player,null,.75,false,false);expect(eye.scale.y).toBe(1);
+   const bounds=new THREE.Box3().setFromObject(player);expect(bounds.min.y).toBeGreaterThan(-.07);expect(bounds.min.y).toBeLessThan(.09);
+   posePlayer(player,{id:'seat',name:'seat',x:0,z:0,height:.88,yaw:0,exits:[]},0,false,false);expect(knee.rotation.x).toBeCloseTo(Math.PI/2);expect(player.position.y+model.userData.hipHeight*.78).toBeCloseTo(.88);
+   disposeGroup(player);
+  }
+ });
+ it('sets a modest geometry budget and face/wardrobe detail for every species',()=>{
+  for(const species of SPECIES_IDS){
+   const model=createHeroModel({...freshState().hero,species}),stats=heroGeometry(model);
+   expect(stats.vertices).toBeGreaterThan(10000);expect(stats.triangles).toBeLessThan(40000);expect(stats.meshes).toBeLessThan(100);
+   const head=model.getObjectByName('hero-head')!;expect(head.children.length).toBeGreaterThan(4);expect(model.getObjectByName('hero-torso')).toBeTruthy();
+   let surfaces=0;model.traverse(o=>{if(o instanceof THREE.Mesh&&o.geometry.hasAttribute('color'))surfaces++});expect(surfaces).toBeGreaterThan(8);
+   disposeGroup(model);
+  }
  });
  it('has finite solid ribbon surfaces and broad Orbion geometry in rear and side projections',()=>{
   for(const species of ['orbion','ribbon'] as const){

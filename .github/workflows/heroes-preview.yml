@@ -1,0 +1,105 @@
+name: Living heroes preview
+on:
+  push:
+    branches: [feature/v0.28-living-heroes]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container:
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+    steps:
+      - uses: actions/checkout@v4
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build separate preview path and save namespace
+        run: npx vite build --base=/Space-bar-rpg/test/living-heroes/ --outDir=heroes-dist
+        env:
+          VITE_SAVE_PREFIX: 'spacebar-test-living-heroes:'
+      - name: Test five new playable models in mobile browsers
+        run: node tests/living-heroes-browser.mjs
+      - name: Test cinematic interiors, camera, shadows and mobile graphics budgets
+        run: node tests/galactic-browser.mjs
+        env:
+          SPACEBAR_GALACTIC_FOLDER: heroes-dist
+          SPACEBAR_GALACTIC_BASE: /Space-bar-rpg/test/living-heroes/
+          SPACEBAR_GALACTIC_SAVE_PREFIX: 'spacebar-test-living-heroes:'
+      - name: Test mobile journal in both browser engines
+        run: node tests/journal-browser.mjs
+        env:
+          SPACEBAR_JOURNAL_FOLDER: heroes-dist
+          SPACEBAR_JOURNAL_BASE: /Space-bar-rpg/test/living-heroes/
+          SPACEBAR_JOURNAL_SAVE_PREFIX: 'spacebar-test-living-heroes:'
+      - name: Test ambience, visual rooms, and safe progress in both browser engines
+        run: node tests/living-browser.mjs
+        env:
+          SPACEBAR_LIVING_FOLDER: heroes-dist
+          SPACEBAR_LIVING_BASE: /Space-bar-rpg/test/living-heroes/
+          SPACEBAR_LIVING_SAVE_PREFIX: 'spacebar-test-living-heroes:'
+      - name: Play chapter II and conversations in both engines
+        run: node tests/signal-browser.mjs
+        env:
+          SPACEBAR_SIGNAL_FOLDER: heroes-dist
+          SPACEBAR_SIGNAL_BASE: /Space-bar-rpg/test/living-heroes/
+          SPACEBAR_SIGNAL_SAVE_PREFIX: 'spacebar-test-living-heroes:'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heroes-mobile-tests
+          path: |
+            test-results/living-heroes/
+            test-results/journal/
+            test-results/living/
+            test-results/signal/
+            test-results/galactic/
+      - name: Snapshot and preserve all published files
+        run: node scripts/heroes-preview.mjs assemble
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heroes-site
+          path: heroes-pages/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          name: github-pages-heroes
+          path: heroes-pages/
+  publish:
+    if: github.ref == 'refs/heads/feature/v0.28-living-heroes'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: github-pages-production
+      cancel-in-progress: false
+    environment:
+      name: github-pages-test
+      url: https://64zszfrgmd-afk.github.io/Space-bar-rpg/test/living-heroes/
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: heroes-site
+          path: heroes-pages/
+      - name: Refuse to replace a changed production or any existing test files
+        run: node scripts/heroes-preview.mjs guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-heroes
+      - run: node scripts/heroes-preview.mjs verify

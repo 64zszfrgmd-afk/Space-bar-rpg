@@ -5,12 +5,14 @@ import {heroGeometry} from './hero';
 // Reuse the game's WebGL context. The editor owns only a 2D snapshot, not a second renderer.
 export function renderHeroPreview(renderer:THREE.WebGLRenderer,model:THREE.Group){
  if(renderer.getContext().isContextLost())throw Error('WebGL-контекст недоступен');
- const size=384,target=new THREE.WebGLRenderTarget(size,size,{depthBuffer:true,stencilBuffer:false}),previous=renderer.getRenderTarget();
+ const size=448,target=new THREE.WebGLRenderTarget(size,size,{depthBuffer:true,stencilBuffer:false}),previous=renderer.getRenderTarget();
  target.texture.colorSpace=THREE.SRGBColorSpace;
  const scene=new THREE.Scene();scene.background=new THREE.Color('#19152d');
  const actor=new THREE.Group();actor.add(model.clone(true));posePlayer(actor,null,0,false,false);scene.add(actor);
- scene.add(new THREE.HemisphereLight('#d5d7ff','#553950',2.5));
- const light=new THREE.DirectionalLight('#fff0dc',3);light.position.set(3,5,5);scene.add(light);
+ scene.add(new THREE.HemisphereLight('#d4dbe4','#65564c',1.75));
+ const light=new THREE.DirectionalLight('#fff0dc',2.65);light.position.set(3,5,5);scene.add(light);
+ const rim=new THREE.DirectionalLight('#8bbdd3',2.2);rim.position.set(-3,2,-4);scene.add(rim);
+ const fill=new THREE.DirectionalLight('#e1d2b8',.7);fill.position.set(-4,1,3);scene.add(fill);
  const box=new THREE.Box3().setFromObject(actor),center=box.getCenter(new THREE.Vector3()),radius=box.getBoundingSphere(new THREE.Sphere()).radius;
  const camera=new THREE.PerspectiveCamera(35,1,.01,100);
  camera.position.copy(center).addScaledVector(new THREE.Vector3(.3,.07,1).normalize(),radius/Math.sin(THREE.MathUtils.degToRad(17.5))*1.08);camera.lookAt(center);
