@@ -85,3 +85,19 @@ button{min-height:44px}
 .modal{background:linear-gradient(150deg,#222b3b,#171c2c 72%);border-color:#d3e4f326}
 .modal button{background:#30394c;color:#fff6eb;border-color:#c5d6ea28}.modal button:hover{background:#3b4b61}
 .modal .primary{background:#e8b668;color:#21172c}
+
+/* Film-set presentation: reserve the center for the environment, not the HUD. */
+#flow-panel{height:18px;font-size:9px;line-height:12px;padding:2px 10px;background:#080c10b3}
+#flow-reason{display:none}
+.hud{padding-top:calc(max(14px,env(safe-area-inset-top,0px)) + 10px)}
+.brand h1{font-weight:650;letter-spacing:.01em;text-shadow:0 2px 12px #000}
+.brand small{visibility:visible;letter-spacing:2px;color:#dec79f}
+.hud .stat,.hud .quest{background:#111719b5;border-color:#c8c2ae28;backdrop-filter:blur(7px);box-shadow:none}
+.hud .stat{border-radius:9px}
+.hud .quest{border-radius:9px;line-height:1.4}
+.actions button,#run{background:#101719c9;border:1px solid #d4c5ab45;border-radius:11px}
+#scene::after{background:radial-gradient(ellipse at 48% 45%,transparent 36%,#07090949 100%)}
+@media(max-width:700px) and (min-height:501px){
+ .hud{padding-left:14px;padding-right:14px}.top{gap:5px}.brand h1{font-size:19px;margin:3px 0}.brand small{font-size:8px}.stat{padding:5px 7px}.stat i{margin-top:4px}.stat b{font-size:12px}.quest{font-size:10px;padding:5px 8px;margin-top:6px;max-width:calc(100vw - 28px)}#toast{top:190px}
+}
+@media(max-height:500px){.hud{padding-top:calc(20px + env(safe-area-inset-top,0px))}}
