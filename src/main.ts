@@ -32,9 +32,10 @@ import {findRoute} from './player/navigation';
 import {travelAccess,hasPass,docksOpen} from './game/access';
 import {WorldDiagnostics} from './world/diagnostics';
 import {WorldRouter} from './world/router';
-import {overviewCamera,modelIsVisible,validateModel} from './world/camera';
+import {overviewCamera,modelIsVisible,validateModel,interiorCameraPose} from './world/camera';
 import {SmoothZoom,cameraFov} from './player/camera-gesture';
 import {studioLightMap,immersiveDetails} from './world/immersive';
+import {buildFilmSet,showFilmCeiling,filmPalette} from './world/film-set';
 import {replaceHero,heroGeometry,type HeroProfile} from './world/hero';
 import {renderHeroPreview} from './world/hero-preview';
 import {AvatarDiagnostics} from './world/avatar-diagnostics';
@@ -42,7 +43,7 @@ import {measureAvatarFrame} from './world/avatar-presentation';
 
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
-app.innerHTML = `<aside id="flow-panel" role="status" aria-live="polite"><div id="flow-summary"></div><div id="flow-reason"></div></aside><div id="scene"></div><div class="hud"><div class="hud-head"><div class="top"><div class="brand"><small>SPACE BAR RPG / 0.26 PREVIEW</small><h1 id="venue-title">Пьяная туманность</h1><p id="pilot-name">Путешественник · Бар на краю Вселенной</p></div><div class="stats"><div class="stat"><span>КРЕДИТЫ</span><b id="credits"></b></div><div class="stat"><span>ЭНЕРГИЯ</span><b id="energy"></b><i><em id="energybar"></em></i></div><div class="stat"><span>НАСТРОЕНИЕ</span><b id="mood"></b><i><em id="moodbar"></em></i></div><div class="stat"><span>ОПЬЯНЕНИЕ</span><b id="buzz"></b><i><em id="buzzbar"></em></i></div></div></div><p id="quest" class="quest"></p></div><div class="bottom"><div class="help"><span class="legend">W A S D / стрелки</span> — движение · <span class="legend">E</span> — общение<br>Перетаскивание — обзор · Колёсико — зум · <span class="legend">V</span> — камера · <span class="legend">T</span> — танец · Shift — бег · Esc — меню</div><div class="actions"><button id="sound" class="sound">♫ Музыка: выкл.</button><button id="camera">◉ От первого лица</button><button id="dance">✦ Танцевать</button><button id="menu">☰ Меню</button></div></div></div><div class="touch" id="joystick" aria-label="Джойстик движения"><div id="stick"></div></div><button id="run" class="touch" aria-label="Бег: удерживай во время движения">Бег ⇧</button><div class="crosshair hidden" id="crosshair"></div><button class="primary hidden" id="interact"></button><div id="rhythm-panel" class="hidden"><strong id="rhythm-cue"></strong><div class="rhythm-meter"><i id="rhythm-progress"></i></div><button id="rhythm-hit" class="primary">В такт · пробел</button><button id="rhythm-stop">Стоп</button></div><div id="toast" style="opacity:0" role="status"></div><div class="modal-shade hidden" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="modal"><div class="modal-tools"><button id="dialog-dismiss" aria-label="Закрыть окно">× Закрыть</button></div><div class="modal-body" id="dialog-content"></div></div></div>`;
+app.innerHTML = `<aside id="flow-panel" role="status" aria-live="polite"><div id="flow-summary"></div><div id="flow-reason"></div></aside><div id="scene"></div><div class="hud"><div class="hud-head"><div class="top"><div class="brand"><small>SPACE BAR RPG / 0.27 PREVIEW</small><h1 id="venue-title">Пьяная туманность</h1><p id="pilot-name">Путешественник · Бар на краю Вселенной</p></div><div class="stats"><div class="stat"><span>КРЕДИТЫ</span><b id="credits"></b></div><div class="stat"><span>ЭНЕРГИЯ</span><b id="energy"></b><i><em id="energybar"></em></i></div><div class="stat"><span>НАСТРОЕНИЕ</span><b id="mood"></b><i><em id="moodbar"></em></i></div><div class="stat"><span>ОПЬЯНЕНИЕ</span><b id="buzz"></b><i><em id="buzzbar"></em></i></div></div></div><p id="quest" class="quest"></p></div><div class="bottom"><div class="help"><span class="legend">W A S D / стрелки</span> — движение · <span class="legend">E</span> — общение<br>Перетаскивание — обзор · Колёсико — зум · <span class="legend">V</span> — камера · <span class="legend">T</span> — танец · Shift — бег · Esc — меню</div><div class="actions"><button id="sound" class="sound">♫ Музыка: выкл.</button><button id="camera">◉ От первого лица</button><button id="dance">✦ Танцевать</button><button id="menu">☰ Меню</button></div></div></div><div class="touch" id="joystick" aria-label="Джойстик движения"><div id="stick"></div></div><button id="run" class="touch" aria-label="Бег: удерживай во время движения">Бег ⇧</button><div class="crosshair hidden" id="crosshair"></div><button class="primary hidden" id="interact"></button><div id="rhythm-panel" class="hidden"><strong id="rhythm-cue"></strong><div class="rhythm-meter"><i id="rhythm-progress"></i></div><button id="rhythm-hit" class="primary">В такт · пробел</button><button id="rhythm-stop">Стоп</button></div><div id="toast" style="opacity:0" role="status"></div><div class="modal-shade hidden" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="modal"><div class="modal-tools"><button id="dialog-dismiss" aria-label="Закрыть окно">× Закрыть</button></div><div class="modal-body" id="dialog-content"></div></div></div>`;
 const el = (id:string) => document.getElementById(id)!;
 const diagnostics=new WorldDiagnostics(),flow=new UserFlow(),avatarDiagnostics=new AvatarDiagnostics();
 let selectedNpc:NpcId|null=null,walking:{id:NpcId;points:{x:number;z:number}[]}|null=null,pendingControls:VenueId|null=null;
@@ -55,16 +56,18 @@ let renderer: THREE.WebGLRenderer;
 try { renderer = new THREE.WebGLRenderer({antialias:!mobileRenderer, powerPreference:mobileRenderer?'default':'high-performance'}); }
 catch { window.dispatchEvent(new CustomEvent('spacebar:error',{detail:'Не удалось запустить 3D. Для этой сборки нужен WebGL 2. Откройте HTTPS-ссылку в обновлённом Safari; если сбой повторяется, закройте другие вкладки и перезагрузите страницу.'})); throw new Error('WebGL unavailable'); }
 renderer.debug.onShaderError=(gl,program)=>{const issue=diagnostics.report('SHADER_COMPILE_FAILED','webgl',gl.getProgramInfoLog(program)||'Ошибка компиляции материала');throw Error(issue.message)};
-renderer.setPixelRatio(renderRatio()); renderer.setSize(innerWidth,innerHeight); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.3;
+renderer.setPixelRatio(renderRatio()); renderer.setSize(innerWidth,innerHeight); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.11;
 el('scene').appendChild(renderer.domElement);
-scene.environment=studioLightMap();scene.environmentIntensity=.60;
+scene.environment=studioLightMap();scene.environmentIntensity=.48;
 const camera = new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,150);
 let overviewView=overviewCamera(camera.aspect);
 const cameraZoom=new SmoothZoom();
-const ambientLight=new THREE.HemisphereLight('#b8d1ef','#442c40',1.05);scene.add(ambientLight);
-const keyLight=new THREE.DirectionalLight('#ffe3b1',2.25); keyLight.position.set(2,8,4);scene.add(keyLight);
-const rimLight=new THREE.DirectionalLight('#7d9fdd',1.1);rimLight.position.set(-7,4,-8);scene.add(rimLight);
+const ambientLight=new THREE.HemisphereLight('#b8d1ef','#442c40',.68);scene.add(ambientLight);
+const keyLight=new THREE.DirectionalLight('#ffe3b1',1.6); keyLight.position.set(2,8,4);scene.add(keyLight);
+keyLight.castShadow=true;keyLight.shadow.mapSize.set(mobileRenderer?512:1024,mobileRenderer?512:1024);Object.assign(keyLight.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:.5,far:32});keyLight.shadow.camera.updateProjectionMatrix();keyLight.shadow.normalBias=.035;keyLight.shadow.bias=-.0003;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+const rimLight=new THREE.DirectionalLight('#7d9fdd',.8);rimLight.position.set(-7,4,-8);scene.add(rimLight);
 const practicalLight=new THREE.PointLight('#ffc785',18,13,2);practicalLight.position.set(-5.2,3.2,-4.8);scene.add(practicalLight);
+const roomLamp=new THREE.PointLight('#ffd6a0',28,14,2);roomLamp.position.set(3.5,4.05,1.8);scene.add(roomLamp);
 const mat=(color:string,emissive?:string)=>new THREE.MeshStandardMaterial({color,roughness:emissive?.38:.58,metalness:emissive?.18:.15,...(emissive?{emissive,emissiveIntensity:.85}:{})});
 const materials={floor:mat('#332d50'),wall:mat('#29213d'),wood:mat('#9d5870'),dark:mat('#29243d'),gold:mat('#edae68'),cyan:mat('#69e9e0','#2ebbb5'),pink:mat('#f989cf','#c74cab')};
 function box(w:number,h:number,d:number,m:THREE.Material,x=0,y=0,z=0,parent:THREE.Object3D=scene){const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);parent.add(mesh);return mesh;}
@@ -100,9 +103,9 @@ const borks=createBorks();
 const actorLayers=new Map(venues.map(v=>{const layer=new THREE.Group();layer.name='venue-residents:'+v.id;layer.visible=false;scene.add(layer);return [v.id,layer] as const}));
 const npcs=npcDefinitions.map(n=>{
  let mesh:THREE.Group|undefined;
- try{mesh=n.id==='borks'?borks.mesh:n.species?alien(n.species,n.color):character(n.color,n.kind);validateModel(mesh)}
+ try{mesh=n.id==='borks'?borks.mesh:alien(n.species??'human',n.color,'none',n.kind);validateModel(mesh)}
  catch(error){if(mesh)disposeGroup(mesh,Object.values(materials));diagnostics.report('NPC_MODEL_FAILED',n.id,error);mesh=alien('human',n.color)}
- mesh.name='npc:'+n.id;mesh.userData.npcId=n.id;return {...n,mesh};
+ mesh.traverse(node=>{if(node instanceof THREE.Mesh){node.castShadow=true;node.receiveShadow=true}});mesh.name='npc:'+n.id;mesh.userData.npcId=n.id;return {...n,mesh};
 });
 const npcLabels=new Map<NpcId,THREE.Sprite>();
 for(const n of npcs)actorLayers.get(n.venue??'nebula')!.add(makeContactShadow(n.x,n.z,n.id==='borks'?1.55:1.05,.8));
@@ -113,8 +116,8 @@ const pass=box(.3,.04,.2,materials.cyan,-5.2,.1,6.1,originalRoom);const passSign
 for(const x of [-1.1,1.1])box(.1,2.4,.1,materials.cyan,x,1.2,8.6,originalRoom);box(2.3,.1,.1,materials.cyan,0,2.4,8.6,originalRoom);
 // All storage access is guarded, including the getter (Safari private/storage policy).
 const storage={getItem:(key:string)=>localStorage.getItem(key),setItem:(key:string,value:string)=>localStorage.setItem(key,value)};
-let state=loadGame(storage),firstPerson=false,dancing=false,yaw=0,pitch=.2,overview=true,activeNpc:NpcId|null=null;
-quality=state.settings.quality;renderer.setPixelRatio(renderRatio());
+let state=loadGame(storage),firstPerson=false,dancing=false,yaw=0,pitch=.05,overview=false,activeNpc:NpcId|null=null;
+quality=state.settings.quality;renderer.setPixelRatio(renderRatio());renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;
 let toastTimer=0;
 function toast(text:string){el('toast').textContent=text;el('toast').style.opacity='1';clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el('toast').style.opacity='0',3500)}
 function save(notify=false){const ok=saveGame(storage,state);if(!ok&&saveAvailable!==false)diagnostics.report('SAVE_UNAVAILABLE',state.venue,'Браузер не разрешил записать сохранение. Не закрывайте вкладку до экспорта прогресса.');saveAvailable=ok;if(notify)toast(ok?'Прогресс сохранён на этом устройстве.':'Хранилище недоступно. Прогресс сохранится только до закрытия вкладки.');return ok}
@@ -171,7 +174,7 @@ function confirmDrink(n:NpcDefinition,drink:Drink){
   },state.credits<drink.price,'confirm-purchase');
   dialog.choice('Отмена — вернуться в меню',()=>talk(n),false,'cancel-purchase');
 }
-function menu(){walking=null;activeNpc=null;dialog.show('Space Bar RPG · 0.26 (тест)','Пауза. Прогресс сохраняется автоматически на этом устройстве.');dialog.choice('Продолжить игру',closeDialog,false,'resume');dialog.choice('Сохранить сейчас',()=>{save(true);menu()},false,'save');dialog.choice('Загрузить сохранение',()=>{const previousState=state;state=loadGame(storage);checkQuests(state);if(switchVenue(state.venue,false)){applyHero();quality=state.settings.quality;renderer.setPixelRatio(renderRatio());hud();toast('Сохранённый прогресс загружен.')}else{state=previousState;hud()}},false,'load');history.addMenu();dialog.choice('Осмотреть зал',()=>{closeDialog();if(firstPerson)toggleCamera();overview=true},false,'room-overview');dialog.choice('Найти жителей · '+activeNpcs().length,residents,false,'residents');dialog.choice('Диагностика и копирование отчёта',worldStatus,false,'world-status');dialog.choice('Резервная копия прогресса',exportProgress,false,'export-progress');dialog.text('WASD / стрелки — движение · Shift — бег · E — действие / встать · V — камера · F или T — танец · Esc — меню. На телефоне: джойстик слева, обзор одним пальцем, плавный зум двумя пальцами. Для заданий алкоголь не нужен.');}
+function menu(){walking=null;activeNpc=null;dialog.show('Space Bar RPG · 0.27 (тест)','Пауза. Прогресс сохраняется автоматически на этом устройстве.');dialog.choice('Продолжить игру',closeDialog,false,'resume');dialog.choice('Сохранить сейчас',()=>{save(true);menu()},false,'save');dialog.choice('Загрузить сохранение',()=>{const previousState=state;state=loadGame(storage);checkQuests(state);if(switchVenue(state.venue,false)){applyHero();quality=state.settings.quality;renderer.setPixelRatio(renderRatio());renderer.shadowMap.enabled=quality!=='low';renderer.shadowMap.needsUpdate=true;hud();toast('Сохранённый прогресс загружен.')}else{state=previousState;hud()}},false,'load');history.addMenu();dialog.choice('Осмотреть зал',()=>{closeDialog();if(firstPerson)toggleCamera();overview=true},false,'room-overview');dialog.choice('Найти жителей · '+activeNpcs().length,residents,false,'residents');dialog.choice('Диагностика и копирование отчёта',worldStatus,false,'world-status');dialog.choice('Резервная копия прогресса',exportProgress,false,'export-progress');dialog.text('WASD / стрелки — движение · Shift — бег · E — действие / встать · V — камера · F или T — танец · Esc — меню. На телефоне: джойстик слева, обзор одним пальцем, плавный зум двумя пальцами. Для заданий алкоголь не нужен.');}
 function leaveOverview(){overview=false}
 function toggleCamera(){leaveOverview();firstPerson=!firstPerson;player.visible=!firstPerson;el('camera').textContent=firstPerson?'◉ От третьего лица':'◉ От первого лица';el('crosshair').classList.toggle('hidden',!firstPerson)}
 function onFloor(){return state.venue!=='cabin'&&player.position.x>-1.2&&player.position.x<3.5&&player.position.z>1.3&&player.position.z<5.7}
@@ -210,16 +213,15 @@ function applyHero(patch:Partial<HeroProfile>={}):boolean{
   let preview:HTMLCanvasElement|null=null;
   replaceHero(state,player,patch,candidate=>{
    avatarDiagnostics.stage('geometry-ready');candidate.userData.avatarMainDraws=0;
-   candidate.traverse(node=>{if(node instanceof THREE.Mesh)node.onAfterRender=(r,s,c)=>{if(r===renderer&&s===scene&&c===camera&&renderer.getRenderTarget()===null){candidate.userData.avatarMainDraws++;avatarDiagnostics.observe(candidate)}}});
+   candidate.traverse(node=>{if(node instanceof THREE.Mesh){node.castShadow=true;node.receiveShadow=true;node.onAfterRender=(r,s,c)=>{if(r===renderer&&s===scene&&c===camera&&renderer.getRenderTarget()===null){candidate.userData.avatarMainDraws++;avatarDiagnostics.observe(candidate)}}}});
    stage='compile';renderer.compile(candidate,camera,scene);stage='preview';preview=renderHeroPreview(renderer,candidate);avatarDiagnostics.stage('preview-ready');
   },Object.values(materials),candidate=>{
    stage='main-scene';avatarDiagnostics.stage('presenting');player.visible=!firstPerson;
    if(Object.keys(patch).length&&!firstPerson)leaveOverview();
    posePlayer(player,seating.active,elapsed,false,dancing,(patch.dance??state.hero.dance));
-   if(overview)camera.copy(overviewView);
+   showFilmCeiling(router?.current?.group??originalRoom,!overview);if(overview)camera.copy(overviewView);
    else if(!firstPerson){
-    const center=new THREE.Vector3(player.position.x,1.1+player.position.y,player.position.z);
-    camera.position.set(THREE.MathUtils.clamp(center.x+Math.sin(yaw)*6/Math.sqrt(cameraZoom.current),-10.4,10.4),center.y+(3.2+pitch*4)/Math.sqrt(cameraZoom.current),THREE.MathUtils.clamp(center.z+Math.cos(yaw)*6/Math.sqrt(cameraZoom.current),-8.7,13));camera.lookAt(center);camera.updateMatrixWorld();
+    const pose=interiorCameraPose(player.position,yaw,pitch,cameraZoom.current,candidate.userData.eyeHeight);camera.position.copy(pose.position);camera.lookAt(pose.target);camera.updateMatrixWorld();
    }
    renderer.render(scene,camera);
    if(!firstPerson){
@@ -246,7 +248,8 @@ function heroSnapshot(){
 }
 function activeNpcs(){return npcs.filter(n=>(n.venue??'nebula')===state.venue)}
 let generated:Room|null=null,activeObstacles=obstacles,activeTiles=tiles;
-const router=new WorldRouter(scene,{group:originalRoom,seats:originalSeats,obstacles,tiles},actorLayers,id=>{const venue=venueById(id),room=buildVenue(venue);decorateRoom(room.group,venue);cinematicDetails(room.group,venue);immersiveDetails(room.group,venue);return room},disposeGroup,diagnostics);
+buildFilmSet(originalRoom,venueById('nebula'));
+const router=new WorldRouter(scene,{group:originalRoom,seats:originalSeats,obstacles,tiles},actorLayers,id=>{const venue=venueById(id),room=buildVenue(venue);decorateRoom(room.group,venue);cinematicDetails(room.group,venue);immersiveDetails(room.group,venue);buildFilmSet(room.group,venue);return room},disposeGroup,diagnostics);
 let renderedLocation:VenueId|null=null;
 function switchVenue(id:VenueId,persist=true):boolean{
  flow.target=id;note('travel','REQUESTED',`Запрос ${state.venue} → ${id}`);
@@ -254,21 +257,22 @@ function switchVenue(id:VenueId,persist=true):boolean{
  note('travel','PASS_CHECKED',`Пропуск: ${hasPass(state)?'есть':'не требуется'}; доки: ${docksOpen(state)?'открыты':'стартовый бар'}`);
  for(const [key,layer] of actorLayers)if(layer.parent!==scene){scene.add(layer);diagnostics.report('NPC_LAYER_REATTACHED',key,'Группа жителей возвращена в сцену')}
  for(const n of npcs){const layer=actorLayers.get(n.venue??'nebula')!;if(n.mesh.parent!==layer){layer.add(n.mesh);n.mesh.position.set(n.x,0,n.z);diagnostics.report('NPC_REATTACHED',n.id,'Модель возвращена в свою локацию')}}
- const beforeBackground=scene.background,beforeFog=scene.fog,v=venueById(id),arrival=overviewCamera(innerWidth/innerHeight);
+ const beforeBackground=scene.background,beforeFog=scene.fog,v=venueById(id),arrival=overviewCamera(innerWidth/innerHeight),inside=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,150);
+ const arrivalPose=interiorCameraPose(new THREE.Vector3(0,0,-.5),0,.05,cameraZoom.current);inside.position.copy(arrivalPose.position);inside.lookAt(arrivalPose.target);inside.updateMatrixWorld();
  note('travel','BUILDING','Создание 3D-сцены '+id);
- const room=router.load(id,()=>{
+ const room=router.load(id,roomCandidate=>{
   const grade=cinematicProfile(v);scene.background=new THREE.Color(grade.background);scene.fog=new THREE.FogExp2(grade.fog,.015);
   if(renderer.getContext().isContextLost())throw Error('WebGL-контекст потерян');
-  renderer.compile(scene,arrival);renderer.render(scene,arrival);note('travel','FRAME_PRESENTED','Первый 3D-кадр '+id+' отрисован');
+  showFilmCeiling(roomCandidate.group,true);renderer.shadowMap.needsUpdate=true;renderer.compile(scene,inside);renderer.render(scene,inside);note('travel','FRAME_PRESENTED','Первый 3D-кадр '+id+' отрисован');
  });
  if(!room){note('failed','LOCATION_FAILED','Сбой сцены '+id+'; прежняя локация сохранена');scene.background=beforeBackground;scene.fog=beforeFog;if(!router.current&&id!=='nebula'){state.venue='nebula';switchVenue('nebula',false)}toast('Не удалось открыть «'+v.name+'». Предыдущая локация сохранена. Открой меню → Состояние мира.');return false}
  closeDialog();stopRhythm();input.reset();walking=null;selectedNpc=null;
  generated=id==='nebula'?null:room;seats=room.seats;activeObstacles=room.obstacles;activeTiles=room.tiles;
- seating=new Seating(seats);travel(state,id);player.position.set(0,0,-.5);player.rotation.set(0,Math.PI,0);yaw=0;pitch=.2;overview=!firstPerson;
- overviewView=arrival;camera.copy(arrival);camera.aspect=innerWidth/innerHeight;
+ seating=new Seating(seats);travel(state,id);player.position.set(0,0,-.5);player.rotation.set(0,Math.PI,0);yaw=0;pitch=.05;overview=false;
+ overviewView=arrival;camera.copy(inside);camera.aspect=innerWidth/innerHeight;
  if(firstPerson){leaveOverview();const host=activeNpcs().find(n=>n.vendor||n.id==='borks');if(host)yaw=Math.atan2(-host.x,-host.z-.5)}
  renderedLocation=id;pendingControls=id;note('travel','STATE_COMMITTED','Состояние и NPC переключены: '+id);
- el('venue-title').textContent=v.name;el('pilot-name').textContent=state.hero.name+' · '+v.planet;hud();if(persist){save();toast(v.name+' · '+v.planet+' · '+activeNpcs().length+' жителей. Движение — выйти из обзора.')}return true;
+ el('venue-title').textContent=v.name;el('pilot-name').textContent=state.hero.name+' · '+v.planet;hud();if(persist){save();toast(v.name+' · '+v.planet+' · '+activeNpcs().length+' жителей. Два пальца — приближение, один — обзор.')}return true;
 }
 function residents(){dialog.show('Жители · '+venueById(state.venue).name,roomMood(venueById(state.venue),state.worldTime).label+'. «Подойти» ведёт героя по свободному проходу. После остановки нажми кнопку разговора. Ручное движение отменяет маршрут.');
  for(const n of activeNpcs()){
@@ -319,12 +323,12 @@ function startEditorDance(){
 }
 const history=new HistoryUI({state:()=>state,dialog,close:closeDialog,menu,talk,changed:finishAction,go:switchVenue,approach:approachNpc,hero:applyHero,heroPreview:()=>{if(!heroPreview)throw Error('Предпросмотр героя недоступен');return heroPreview},quality:()=>{quality=state.settings.quality;renderer.setPixelRatio(renderRatio())},rhythm:startRhythm,onFloor:()=>onFloor()&&!rhythm&&!seating.active,dance:startEditorDance});
 
-const snapshot=()=>({version:VERSION,graphics:{panorama:router.current?.group.getObjectByName('cinematic-panorama')?.userData.theme??null,detailMeshes:router.current?.group.getObjectByName('cinematic-details')?.children.length??0,immersiveMeshes:router.current?.group.getObjectByName('immersive-details')?.children.length??0,reflections:!!scene.environment,quality,pixelRatio:renderer.getPixelRatio(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles},livingRoom:{mood:roomMood(venueById(state.venue),state.worldTime).label,activities:activeNpcs().map(n=>({id:n.id,activity:activityFor(n,state.worldTime,activeNpc===n.id&&dialog.isOpen)}))},avatar:avatarReport(),heroModel:heroSnapshot(),flow:diagnosticReport(),navigation:walking?{id:walking.id,remaining:walking.points.length}:null,selectedNpc,revision:CONTENT_REVISION,world:{location:router.id,renderedLocation,status:router.status,presentations:router.presentations,overview,visibleNpcIds:activeNpcs().filter(n=>modelIsVisible(n.mesh)).map(n=>n.id),issues:diagnostics.snapshot()},rhythm:rhythm?{start:rhythm.start,hits:[...rhythm.hits],misses:rhythm.misses}:null,state:structuredClone(state),player:{x:player.position.x,z:player.position.z,y:player.position.y},firstPerson,camera:{yaw,pitch,height:camera.position.y,zoom:cameraZoom.current,zoomTarget:cameraZoom.target,fov:camera.fov,position:camera.position.toArray()},dancing,seated:seating.active?.id??null,paused:dialog.isOpen,interaction:nearest()?.title});
+const snapshot=()=>({version:VERSION,graphics:{panorama:router.current?.group.getObjectByName('cinematic-panorama')?.userData.theme??null,photographicPanorama:router.current?.group.getObjectByName('cinematic-panorama')?.userData.photographic===true,shadows:renderer.shadowMap.enabled,detailMeshes:router.current?.group.getObjectByName('cinematic-details')?.children.length??0,immersiveMeshes:router.current?.group.getObjectByName('immersive-details')?.children.length??0,filmMeshes:router.current?.group.getObjectByName('film-set')?.children.length??0,ceilingVisible:router.current?.group.getObjectByName('film-ceiling')?.visible??false,reflections:!!scene.environment,quality,pixelRatio:renderer.getPixelRatio(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles},livingRoom:{mood:roomMood(venueById(state.venue),state.worldTime).label,activities:activeNpcs().map(n=>({id:n.id,activity:activityFor(n,state.worldTime,activeNpc===n.id&&dialog.isOpen)}))},avatar:avatarReport(),heroModel:heroSnapshot(),flow:diagnosticReport(),navigation:walking?{id:walking.id,remaining:walking.points.length}:null,selectedNpc,revision:CONTENT_REVISION,world:{location:router.id,renderedLocation,status:router.status,presentations:router.presentations,overview,visibleNpcIds:activeNpcs().filter(n=>modelIsVisible(n.mesh)).map(n=>n.id),issues:diagnostics.snapshot()},rhythm:rhythm?{start:rhythm.start,hits:[...rhythm.hits],misses:rhythm.misses}:null,state:structuredClone(state),player:{x:player.position.x,z:player.position.z,y:player.position.y},firstPerson,camera:{yaw,pitch,height:camera.position.y,zoom:cameraZoom.current,zoomTarget:cameraZoom.target,fov:camera.fov,position:camera.position.toArray()},dancing,seated:seating.active?.id??null,paused:dialog.isOpen,interaction:nearest()?.title});
 Object.defineProperty(window,'spaceBar',{value:Object.freeze({version:VERSION,getSnapshot:snapshot}),writable:false});
 // Mutating scene access is compiled out of production. Browser geometry tests opt in on dev only.
 if(import.meta.env.DEV&&(window as unknown as {__SPACEBAR_TEST__?:boolean}).__SPACEBAR_TEST__)Object.assign(window,{spaceBarTest:{scene,camera,renderer,router,actorLayers,player,get npcs(){return activeNpcs()},get seats(){return seats},get obstacles(){return activeObstacles},get seating(){return seating},canMove}});
 let renderHalted=false;
-let previous=performance.now(),elapsed=0,ambientElapsed=0,saveClock=0,started=false,hudClock=0;const desired=new THREE.Vector3(),target=new THREE.Vector3(),roomLightTarget=new THREE.Color();
+let previous=performance.now(),elapsed=0,ambientElapsed=0,saveClock=0,started=false,hudClock=0,shadowClock=0;const roomLightTarget=new THREE.Color();
 function frame(now:number){
   if(renderHalted)return;requestAnimationFrame(frame);const dt=Math.min(Math.max((now-previous)/1000,0),.05);previous=now;const paused=dialog.isOpen||document.hidden;const step=paused?0:dt;elapsed+=step;ambientElapsed+=document.hidden?0:dt;
   const axes=input.axes();if(walking&&(Math.hypot(axes.side,axes.forward)>.1)){walking=null;note('navigation','CANCELLED','Подход отменён ручным движением')}
@@ -338,16 +342,17 @@ function frame(now:number){
   saveClock+=step;hudClock+=dt;if(saveClock>2){saveClock=0;save()}if(hudClock>.2){hudClock=0;hud()}
   const near=nearest();el('interact').classList.toggle('hidden',!near||dialog.isOpen||!!rhythm);if(near)el('interact').textContent=near.title;
   const sway=Math.sin(elapsed*1.8)*state.buzz*.00035;
-  const zoom=cameraZoom.tick(dt),dolly=1/Math.sqrt(zoom);
+  const zoom=cameraZoom.tick(dt);showFilmCeiling(router.current?.group,!overview);
   if(overview){camera.copy(overviewView)}
   else if(firstPerson){camera.position.set(player.position.x,(player.children[0]?.userData.eyeHeight??1.65)*player.scale.y+player.position.y,player.position.z);camera.rotation.set(-pitch+sway,yaw,Math.sin(elapsed)*state.buzz*.0003,'YXZ')}
-  else{target.set(player.position.x,1.1+player.position.y,player.position.z);desired.set(Math.sin(yaw)*6*dolly,(3.2+pitch*4)*dolly,Math.cos(yaw)*6*dolly).add(target);desired.x=THREE.MathUtils.clamp(desired.x,-10.4,10.4);desired.z=THREE.MathUtils.clamp(desired.z,-8.7,13);camera.position.lerp(desired,1-Math.exp(-dt*8));camera.lookAt(target)}
+  else{const pose=interiorCameraPose(player.position,yaw,pitch,zoom,player.children[0]?.userData.eyeHeight);camera.position.lerp(pose.position,1-Math.exp(-dt*8));camera.lookAt(pose.target)}
   const fov=cameraFov(overview?overviewView.fov:62,overview||firstPerson?zoom:Math.sqrt(zoom));if(Math.abs(camera.fov-fov)>.001){camera.fov=fov;camera.updateProjectionMatrix()}
-  activeTiles.forEach((tile,i)=>{const m=tile.material as THREE.MeshStandardMaterial;m.emissive.setHSL((elapsed*.06+i*.07)%1,.65,.25);m.emissiveIntensity=.6+Math.sin(elapsed*3+i)*.3});
+  activeTiles.forEach((tile,i)=>{const m=tile.material as THREE.MeshStandardMaterial;m.color.set('#383b3d');m.roughness=.34;m.metalness=.45;m.emissive.setHSL((elapsed*.025+i*.035)%1,.52,.18);m.emissiveIntensity=.25+Math.sin(elapsed*2+i)*.12});
   const mood=roomMood(venueById(state.venue),state.worldTime);
   if(router.current)updateRoomDetails(router.current.group,state.worldTime);
-  const grade=cinematicProfile(venueById(state.venue)),blend=1-Math.exp(-dt*2);keyLight.color.lerp(roomLightTarget.set(grade.key),blend);keyLight.intensity=2.15+mood.pulse*.35;rimLight.color.lerp(roomLightTarget.set(grade.rim),blend);ambientLight.color.lerp(roomLightTarget.set(grade.sky),blend);ambientLight.groundColor.lerp(roomLightTarget.set(grade.ground),blend);const venue=venueById(state.venue);practicalLight.color.lerp(roomLightTarget.set(grade.lamp),blend);practicalLight.position.set(venue.kind==='club'?8.1:venue.kind==='cabin'?-6:-5.2,3.2,venue.kind==='club'?-3:venue.kind==='cabin'?-2:-4.8);
-  activeNpcs().forEach(n=>{animateResident(n,state.worldTime,ambientElapsed,document.hidden?0:dt,player.position,activeNpc===n.id&&dialog.isOpen);if(n.id==='borks')borks.animate(ambientElapsed,activeNpc==='borks'&&dialog.isOpen,activityFor(n,state.worldTime))});
+  const grade=cinematicProfile(venueById(state.venue)),blend=1-Math.exp(-dt*2);keyLight.color.lerp(roomLightTarget.set(grade.key),blend);keyLight.intensity=1.4+mood.pulse*.22;rimLight.color.lerp(roomLightTarget.set(grade.rim),blend);ambientLight.color.lerp(roomLightTarget.set(grade.sky),blend);ambientLight.groundColor.lerp(roomLightTarget.set(grade.ground),blend);const venue=venueById(state.venue);practicalLight.color.lerp(roomLightTarget.set(grade.lamp),blend);practicalLight.position.set(venue.kind==='club'?8.1:venue.kind==='cabin'?-6:-5.2,3.2,venue.kind==='club'?-3:venue.kind==='cabin'?-2:-4.8);roomLamp.color.lerp(roomLightTarget.set(filmPalette(venue).light),blend);
+  activeNpcs().forEach(n=>{const tag=npcLabels.get(n.id);if(tag)tag.visible=overview||selectedNpc===n.id||Math.hypot(n.x-player.position.x,n.z-player.position.z)<4.8;animateResident(n,state.worldTime,ambientElapsed,document.hidden?0:dt,player.position,activeNpc===n.id&&dialog.isOpen);if(n.id==='borks')borks.animate(ambientElapsed,activeNpc==='borks'&&dialog.isOpen,activityFor(n,state.worldTime))});
+  shadowClock+=dt;if(shadowClock>.12){shadowClock=0;renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled}
   try{renderer.render(scene,camera)}catch(error){renderHalted=true;save();avatarDiagnostics.fail('frame',error);diagnostics.report('FRAME_RENDER_FAILED',state.venue,error);window.dispatchEvent(new CustomEvent('spacebar:error',{detail:'Не удалось отрисовать 3D. Перезагрузите игру; сохранённый прогресс останется на устройстве.'}));return}if(router.id)renderedLocation=router.id;if(pendingControls){note('ready','CONTROLS_READY','Сцена '+pendingControls+' показана; управление доступно');pendingControls=null}if(!started){started=true;window.dispatchEvent(new Event('spacebar:ready'))}
 }
 camera.position.set(0,4.6,6);applyHero();switchVenue(state.venue,false);checkQuests(state);hud();requestAnimationFrame(frame);

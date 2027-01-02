@@ -12,3 +12,13 @@ export function validateModel(root:THREE.Object3D):number {
  const bounds=new THREE.Box3().setFromObject(root),size=bounds.getSize(new THREE.Vector3());
  if(!meshes||![...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite)||size.length()<.1)throw Error('Пустая или повреждённая 3D-модель');return meshes;
 }
+
+// Interior exploration keeps the eye near human height. The overview remains
+// an explicit mode, not the default miniature/dollhouse view.
+export function interiorCameraPose(center:THREE.Vector3,yaw:number,pitch:number,zoom:number,eyeHeight=1.7){
+ const dolly=1/Math.sqrt(zoom),distance=4.5*dolly;
+ const target=center.clone();target.y+=Math.min(1.7,Math.max(1.05,eyeHeight*.79));
+ const position=new THREE.Vector3(center.x+Math.sin(yaw)*distance+Math.cos(yaw)*.28,center.y+Math.max(2.1,Math.min(4.85,2.65+pitch*2.6))*dolly,center.z+Math.cos(yaw)*distance-Math.sin(yaw)*.28);
+ position.x=THREE.MathUtils.clamp(position.x,-10.35,10.35);position.z=THREE.MathUtils.clamp(position.z,-8.65,8.65);position.y=THREE.MathUtils.clamp(position.y,1.8,5.05);
+ return {position,target};
+}

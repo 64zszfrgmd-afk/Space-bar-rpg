@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type {Venue} from '../game/world-data';
+import atlasUrl from '../assets/galactic-vistas.webp?url';
 const seedFor=(s:string)=>[...s].reduce((v,c)=>Math.imul(v,31)+c.charCodeAt(0)|0,12345)>>>0;
 export function seededRandom(seed:number){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}}
 type Profile={background:string;fog:string;sky:string;ground:string;key:string;rim:string;lamp:string;floor:string;panel:string};
@@ -47,11 +48,22 @@ export function paintPanorama(c:CanvasRenderingContext2D,venue:Venue){
  // Subtle glass edge shading (a single texture, not extra translucent panes).
  const edge=c.createLinearGradient(0,0,0,H);edge.addColorStop(0,'#07132365');edge.addColorStop(.16,'#07132300');edge.addColorStop(.84,'#07132300');edge.addColorStop(1,'#07132385');c.fillStyle=edge;c.fillRect(0,0,W,H);
 }
+let photoAtlas:Promise<HTMLImageElement>|null=null;
+function loadPhotoAtlas(){
+ if(!photoAtlas)photoAtlas=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('Не удалось открыть панораму'));img.src=atlasUrl});
+ return photoAtlas;
+}
+// The same 3D window remains interactive and depth-correct. Sample the
+// interior of the generated panorama quadrants, not their baked frames.
+const crops:Record<Venue['theme'],[number,number,number,number]>={station:[68,88,680,270],ember:[832,109,680,270],ocean:[55,607,680,270],cloud:[851,616,680,270]};
 export function createPanorama(venue:Venue,x:number,width:number){
- const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;paintPanorama(canvas.getContext('2d')!,venue);
- const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=2;
+ const canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d')!;paintPanorama(ctx,venue);
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,3.7),new THREE.MeshBasicMaterial({map:tex,toneMapped:false,fog:false}));
- mesh.position.set(x,3.3,-9.12);mesh.name='cinematic-panorama';mesh.userData.theme=venue.theme;return mesh;
+ mesh.position.set(x,3.3,-9.12);mesh.name='cinematic-panorama';mesh.userData.theme=venue.theme;mesh.userData.photographic=false;
+ let disposed=false;tex.addEventListener('dispose',()=>{disposed=true});
+ void loadPhotoAtlas().then(img=>{if(disposed)return;const [sx,sy,sw,sh]=crops[venue.theme];ctx.drawImage(img,sx,sy,sw,sh,0,0,W,H);tex.needsUpdate=true;mesh.userData.photographic=true}).catch(()=>{/* Procedural fallback remains valid offline. */});
+ return mesh;
 }
 // Fake ambient occlusion/light pools avoid shadow-map render passes on mobile.
 export function cinematicDetails(room:THREE.Group,venue:Venue){
